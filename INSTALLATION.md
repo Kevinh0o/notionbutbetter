@@ -15,14 +15,15 @@ The installed, portable and unpacked builds use the same data profile for the sa
 ## Invite a teammate
 
 1. Open or create a project as the owner. For an old project, use **Import legacy project** first.
-2. Open **Team & sync**, choose a validity in minutes and select **Create invitation**.
+2. Open **Team & sync** and select **Create invitation**. The invitation stays valid until used or revoked.
 3. Copy and send the invitation to the intended teammate over a private channel. Use one invitation per device. Keep the project open on the owner device.
-4. On the teammate's device, set a profile name, paste the complete `nbb2-` code at **Join a friend's project**, and select **Join**.
-5. Check that the device appears in **Authorized devices**. Use **Last remote persistence confirmation** and **Pending revisions** to monitor document sync. Check attachment downloads independently.
+4. On the teammate's device, set a profile name, paste the complete `nbb4-` code at **Join a friend's project**, and select **Join**.
+5. In **Team & sync**, compare the requested device ID with the ID the teammate can copy from the same panel. Choose **Approve** or **Decline**. Check that approved devices appear in **Authorized devices**, where you can remove access later.
+6. Use **Last remote persistence confirmation** and **Pending revisions** to monitor document sync. Check attachment downloads independently.
 
-All devices in a project must use the same protocol version. The beta.2 uses protocol 3. Existing encrypted beta.1 projects can be opened locally after upgrading. Upgrade the whole team before resuming sync.
+All devices in a project must use the same protocol version. Update the whole team to protocol 4 before resuming sync and generate fresh codes for outstanding invitations.
 
-Add a third device by repeating these steps with a new invitation. If a token expires or reaches the wrong person, revoke the pending invitation and issue another. The owner must return online to renew the team's authorization after lease expiry. The app keeps already downloaded work available offline.
+Add a third device by repeating these steps with a new invitation. If a code reaches the wrong person, revoke the invitation or decline the request and issue another. After reopening a project or losing authorization, members need to reach the owner to sync again. The app keeps already downloaded work available offline.
 
 ## Development builds
 

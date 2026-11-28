@@ -12,9 +12,9 @@ const { parseInvite } = require('../desktop/authority')
 const { CHUNK } = require('../desktop/blobs')
 const { root, makeSession, seed, edit, pair, waitFor, PAGE, PAGE_2, TASK } = require('./helpers.cjs')
 
-function processReplica (dir, device, project, bootstrap, owner) {
+function processReplica (dir, device, project, bootstrap, owner, clockOffset) {
   const options = {
-    id: project, dir, bootstrap, owner,
+    id: project, dir, bootstrap, owner, clockOffset,
     pem: device.privateKey.export({ type: 'pkcs8', format: 'pem' }), key: bytes().toString('hex')
   }
   let child
@@ -46,7 +46,8 @@ test('three Hyperswarm processes converge, reconnect and confirm durable revisio
   const testnet = await createTestnet(3)
   const a = identity(), b = identity(), c = identity()
   const project = bytes().toString('hex')
-  const replicas = [a, b, c].map((device, i) => processReplica(path.join(folder, String(i)), device, project, testnet.bootstrap, a.id))
+  const offsets = [0, -3 * 60 * 60_000, 4 * 60 * 60_000]
+  const replicas = [a, b, c].map((device, i) => processReplica(path.join(folder, String(i)), device, project, testnet.bootstrap, a.id, offsets[i]))
   t.after(async () => {
     await Promise.all(replicas.map(peer => peer.stop(true)))
     await testnet.destroy()
@@ -56,6 +57,21 @@ test('three Hyperswarm processes converge, reconnect and confirm durable revisio
   await owner.command('seed')
   const invites = [await owner.command('issue'), await owner.command('issue')]
   await Promise.all([bob.start(invites[0]), clara.start(invites[1])])
+  const requests = await waitFor(async () => {
+    const { status } = await owner.command('state')
+    const pending = status.team.invites.filter(invite => invite.deviceId)
+    return pending.length === 2 && pending
+  }, 'both join requests reach the owner', 30_000)
+  for (const guest of [bob, clara]) {
+    const state = await guest.command('state')
+    assert.equal(state.status.connections, 0)
+    assert.equal(state.replica.block, undefined)
+  }
+  await bob.stop()
+  for (const request of requests) {
+    await owner.command('decide', { invite: request.id, device: request.deviceId, approved: true })
+  }
+  await bob.start()
   let observed
   const poll = async check => {
     observed = await Promise.all(replicas.map(p => p.command('state')))
@@ -149,7 +165,7 @@ test('attachment transfers resume through a new authenticated connection from th
   const owner = identity(), editor = identity()
   const id = bytes().toString('hex')
   const a = makeSession(path.join(folder, 'owner'), id, owner, owner.id)
-  const b = makeSession(path.join(folder, 'editor'), id, editor, owner.id, parseInvite(a.authority.issue(10)))
+  const b = makeSession(path.join(folder, 'editor'), id, editor, owner.id, parseInvite(a.authority.issue()))
   t.after(() => { a.close(); b.close() })
   const data = bytes(4 * CHUNK + 3)
   const digest = a.blobs.put(data)
@@ -166,6 +182,8 @@ test('attachment transfers resume through a new authenticated connection from th
   }
   a.attach(left)
   b.attach(right)
+  const request = await waitFor(() => a.authority.summary().invites.find(invite => invite.deviceId === editor.id), 'join request received')
+  a.decideAdmission(request.id, editor.id, true)
   await waitFor(() => a.peers.size === 0 && b.peers.size === 0 && b.blobs.progress(digest) === CHUNK, 'partial transfer persisted')
   const [again, other] = pair()
   a.attach(again)

@@ -240,6 +240,8 @@ function Sidebar ({ ws, onTeam, onLeave, onSettings, settingsOpen, onSearch, onT
 function Topbar ({ ws, node, select, sideOpen, openSide, onInvite, onMenu, onSearch, onDiscuss }) {
   const t = useT()
   const online = ws.online
+  const team = ws.status.team
+  const requestCount = team?.isOwner ? team.invites.filter(invite => invite.deviceId).length : 0
   const crumbs = []
   let c = node && node.parent ? ws.nodeData(node.parent) : null; let g = 0
   while (c && g++ < 50) { crumbs.unshift(c); c = c.parent ? ws.nodeData(c.parent) : null }
@@ -256,7 +258,9 @@ function Topbar ({ ws, node, select, sideOpen, openSide, onInvite, onMenu, onSea
         {(ws.saveError || ws.status.error) && <button className="tool sync-warning" title={ws.saveError || ws.status.error} aria-label={t('secure.error')} onClick={onInvite}><AlertCircle size={16} /></button>}
         <div className="presence">{online.map(u => <Avatar key={u.id} user={u} />)}</div>
         {node && <button className="tool" title={t('disc.title')} onClick={onDiscuss}><Bookmark size={16} />{nc > 0 && <span className="badge">{nc}</span>}</button>}
-        <button className="share" onClick={onInvite}><Share2 size={14} />{t('secure.team')}</button>
+        <button className="share" onClick={onInvite} title={requestCount ? t('secure.requests') : undefined}>
+          <Share2 size={14} />{t('secure.team')}{requestCount > 0 && <span>({requestCount})</span>}
+        </button>
         {node && <button className="tool" title={node.favorite ? t('menu.unfavorite') : t('menu.favorite')} onClick={() => ws.setNode(node.id, 'favorite', !node.favorite)}><Star size={18} className={node.favorite ? 'gold' : ''} /></button>}
         {node && <button className="tool" title={t('tree.options')} onClick={onMenu}><MoreHorizontal size={20} /></button>}
       </div>

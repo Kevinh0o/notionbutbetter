@@ -1,5 +1,11 @@
 # Test report
 
+## Protocol 4
+
+- The automated suite passed 20 tests on Windows. Three local Hyperswarm replicas used simulated wall-clock offsets of zero, three hours behind and four hours ahead. The test verified that guests receive no project content before approval and that approval persists across a guest restart. It also verified reconnection, synchronization and removal.
+- Focused security tests covered declined and revoked invitations, replayed authorization, challenge matching and legacy membership migration.
+- The UI build and an Electron smoke test with an isolated development profile passed. The smoke test created and revoked a protocol 4 invitation from the team panel.
+
 ## Main integration (beta.2)
 
 - The merged build preserves the upstream v1.8 editor, databases, comments and history. The document and file regression tests cover database values, comments, ordered column blocks, restore as a new page, encrypted file blobs and v1.8 inline reads.

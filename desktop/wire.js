@@ -1,9 +1,12 @@
+const { performance } = require('node:perf_hooks')
 const { bytes, hex, sign, verify } = require('./crypto')
+const { LEASE_MS } = require('./authority')
 
-const VERSION = 3
+const VERSION = 4
 const FRAME_MAX = 256 * 1024
 const QUEUE_MAX = 18 * 1024 * 1024
-const TYPE = Object.freeze({ HELLO: 1, PROOF: 2, INVITE: 3, ROSTER: 4, READY: 5, DIRTY: 6, VECTOR: 7, UPDATE: 8, ACK: 9, PRESENCE: 10, WANT: 11, CHUNK: 12, ERROR: 13 })
+const AUTH_TIMEOUT = 20_000
+const TYPE = Object.freeze({ HELLO: 1, PROOF: 2, INVITE: 3, ROSTER: 4, READY: 5, AUTH: 6, ADMISSION: 7, DIRTY: 8, VECTOR: 9, UPDATE: 10, ACK: 11, PRESENCE: 12, WANT: 13, CHUNK: 14, ERROR: 15 })
 const known = new Set(Object.values(TYPE))
 
 function json (body, limit = 8192) {
@@ -27,7 +30,7 @@ class Framed {
     this.header = Buffer.alloc(4)
     this.offset = 0
     this.body = null
-    this.started = Date.now()
+    this.started = performance.now()
     this.byteCount = 0
     this.frameCount = 0
     socket.on('data', incoming => {
@@ -41,7 +44,7 @@ class Framed {
   read (incoming, onFrame) {
     if (this.closed) return
     const input = Buffer.from(incoming.buffer, incoming.byteOffset, incoming.byteLength)
-    const now = Date.now()
+    const now = performance.now()
     if (now - this.started >= 10_000) { this.started = now; this.byteCount = 0; this.frameCount = 0 }
     this.byteCount += input.length
     if (this.byteCount > 48 * 1024 * 1024) throw new Error('Peer byte rate exceeded')
@@ -106,7 +109,10 @@ class Peer {
     if (!hex(this.binding, 64)) throw new Error('Missing Noise session binding')
     this.wire = new Framed(socket, (type, body) => this.receive(type, body), e => session.error('peer', e))
     this.wire.authorize = type => type < TYPE.DIRTY || (type === TYPE.ERROR && !this.ready) || (this.ready && session.authorized(this))
-    this.timer = setTimeout(() => this.wire.fail(new Error('Authentication timeout')), 20_000)
+    this.timer = setTimeout(() => {
+      if (this.proved) this.wire.close()
+      else this.wire.fail(new Error('Authentication timeout'))
+    }, AUTH_TIMEOUT)
     this.timer.unref()
     socket.on('close', () => {
       clearTimeout(this.timer)
@@ -136,14 +142,41 @@ class Peer {
     if (type === TYPE.ERROR && !this.ready) throw new Error('Peer rejected admission')
     if (type === TYPE.INVITE && !this.inviteReceived && !this.ready) {
       this.inviteReceived = true
-      try { this.session.admit(this, json(body, 1024)) } catch (e) {
+      try { this.session.requestAdmission(this, json(body, 1024)) } catch (e) {
         this.send(TYPE.ERROR, 'Admission rejected')
         throw e
       }
       return
     }
+    if (type === TYPE.ADMISSION && this.id === this.session.owner && !this.ready) {
+      const decision = json(body, 32)
+      if (!['pending', 'approved', 'rejected', 'unavailable'].includes(decision)) throw new Error('Invalid admission status')
+      this.session.admission = decision
+      this.session.changed()
+      return
+    }
+    if (type === TYPE.AUTH && this.session.authority.isOwner) {
+      const challenge = json(body, 80)
+      if (!hex(challenge)) throw new Error('Invalid authorization challenge')
+      this.remoteChallenge = challenge
+      this.announce()
+      return
+    }
     if (type === TYPE.ROSTER) {
-      this.session.roster(this, json(body))
+      const response = json(body)
+      if (this.id !== this.session.owner || !Array.isArray(response) || response.length !== 2) throw new Error('Invalid authorization response')
+      const [challenge, roster] = response
+      let requestedAt = null
+      if (challenge !== null) {
+        if (challenge !== this.challenge?.id) return
+        requestedAt = this.challenge.at
+        this.challenge = null
+        if (performance.now() - requestedAt >= AUTH_TIMEOUT) return
+        this.ownerRosterReceived = true
+      } else if (!this.ownerRosterReceived) {
+        return
+      }
+      this.session.roster(this, roster, requestedAt)
       return
     }
     if (type === TYPE.READY && !this.remoteReady && !body.length) {
@@ -151,16 +184,32 @@ class Peer {
       this.checkReady()
       return
     }
+    this.checkReady()
     if (!this.ready || !this.session.authorized(this)) throw new Error('Project membership required')
     this.session.message(this, type, body)
   }
+  requestAuthorization () {
+    const authority = this.session.authority
+    if (!this.proved || this.id !== this.session.owner || authority.isOwner ||
+        (this.ownerRosterReceived && authority.remaining > LEASE_MS / 2)) return
+    const at = performance.now()
+    if (this.challenge && at - this.challenge.at < AUTH_TIMEOUT) return
+    this.challenge = { id: bytes().toString('hex'), at }
+    this.send(TYPE.AUTH, this.challenge.id)
+  }
   announce () {
-    if (!this.proved || !this.session.authorized(this)) return
-    const roster = this.session.authority.roster
-    if (this.sentRoster !== roster.body[2]) {
-      this.sentRoster = roster.body[2]
-      this.send(TYPE.ROSTER, roster)
+    if (!this.proved) return
+    if (this.session.authority.isOwner) {
+      const roster = this.session.authority.roster
+      const challenge = this.session.authorized(this) ? this.remoteChallenge : null
+      if (challenge || (this.sentRoster != null && this.sentRoster !== roster.body[2])) {
+        this.sentRoster = roster.body[2]
+        if (challenge) this.remoteChallenge = null
+        this.send(TYPE.ROSTER, [challenge || null, roster])
+      }
+      if (this.sentRoster == null) return
     }
+    if (!this.session.authorized(this)) return
     if (!this.localReady) { this.localReady = true; this.send(TYPE.READY) }
     this.checkReady()
   }

@@ -5,7 +5,9 @@ const { parseInvite } = require('../desktop/authority')
 
 let service
 const cmds = {
-  open: ({ id, dir, owner, pem, key, code, bootstrap }) => {
+  open: ({ id, dir, owner, pem, key, code, bootstrap, clockOffset = 0 }) => {
+    const wallTime = Date.now
+    Date.now = () => wallTime() + clockOffset
     const device = identity(pem)
     service = makeSession(dir, id, device, owner, code ? parseInvite(code) : null, {
       key: Buffer.from(key, 'hex'), transport: bootstrap ? connect : () => null,
@@ -15,7 +17,8 @@ const cmds = {
     return device.id
   },
   seed: () => edit(service, seed),
-  issue: () => service.authority.issue(10),
+  issue: () => service.authority.issue(),
+  decide: ({ invite, device, approved }) => service.decideAdmission(invite, device, approved),
   remove: ({ device }) => { service.authority.remove(device); service.refreshPeers() },
   set: ({ operation, value }) => edit(service, doc => {
     const node = doc.getMap('nodes').get(PAGE)

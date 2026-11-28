@@ -88,17 +88,14 @@ function register () {
     active.page = page
     active.presence()
   })
-  handle('invite', 2, (id, minutes) => {
+  handle('invite', 1, id => {
     const active = workspace(id)
-    const code = active.authority.issue(minutes)
+    const code = active.authority.issue()
     active.changed()
     return code
   })
-  handle('revoke', 2, (id, invite) => {
-    const active = workspace(id)
-    active.authority.revokeInvite(invite)
-    active.changed()
-  })
+  handle('revoke', 2, (id, invite) => workspace(id).revokeInvite(invite))
+  handle('decideAdmission', 4, (id, invite, device, approved) => workspace(id).decideAdmission(invite, device, approved))
   handle('removeMember', 2, (id, member) => {
     const active = workspace(id)
     active.authority.remove(member)

@@ -89,7 +89,7 @@ export default function Home ({ onOpen }) {
           <div className="row"><button className="btn primary" data-ui="confirm-create" disabled={busy}>{t('home.create')}</button><button type="button" className="btn" onClick={() => setMode('')}>{t('common.close')}</button></div>
         </form>}
         {mode === 'join' && <form className="project-form" onSubmit={event => { event.preventDefault(); join() }}>
-          <label><span>{t('home.joinTitle')}</span><input className="field" autoFocus maxLength={1024} required placeholder="nbb2-..." value={code} onChange={e => setCode(e.target.value)} /></label>
+          <label><span>{t('home.joinTitle')}</span><input className="field" autoFocus maxLength={1024} required placeholder="nbb4-..." value={code} onChange={e => setCode(e.target.value)} /></label>
           <div className="row"><button className="btn primary" disabled={busy}>{t('home.join')}</button><button type="button" className="btn" onClick={() => setMode('')}>{t('common.close')}</button></div>
         </form>}
         <ul className="home-projects">

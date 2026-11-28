@@ -1,15 +1,16 @@
-# P2P protocol 3
+# P2P protocol 4
 
-Hyperswarm supplies discovery and Noise-encrypted direct streams. The topic is SHA-256 of the UTF-8 string `nbb-secure-discovery-v3:` followed by the 64-character hexadecimal project ID. Owners generate the project ID using the OS RNG. Version 1 and 2 peers use separate topics and cannot join a version 3 session. The local NBB2 envelope and signed invitation format are unchanged.
+Hyperswarm supplies discovery and Noise-encrypted direct streams. The topic is SHA-256 of the UTF-8 string `nbb-secure-discovery-v4:` followed by the 64-character hexadecimal project ID. Owners generate the project ID using the OS RNG. Older versions use separate discovery topics. Existing encrypted projects retain their local data and device membership when the owner opens them in protocol 4. Previously issued invites require replacement.
 
 ## Application authentication
 
 1. Exchange a HELLO carrying version, project ID, Ed25519 public device ID and a fresh 256-bit nonce.
 2. Each device signs a versioned and domain-separated tuple containing the Noise handshake hash, its own HELLO and the other HELLO. Reversing the order produces the other device's proof. Each recipient verifies the corresponding Ed25519 signature. Proofs from another connection are invalid.
-3. An invitee presents an owner-signed ticket only to a proven pinned owner. The owner checks project, expiry, system clock, token hash, status and device, writes the used token and a new signed roster, then distributes the roster. Known members can relay valid signed rosters to other roster members. Peers persist only a higher valid revision and require the pinned owner and local project ID.
-4. Both sides must send and receive READY for the currently authorized device identities before exchanging private data. Removed peers are disconnected when the higher roster is adopted, and expired leases cannot be used to send or receive application data.
+3. An invitee presents an owner-signed ticket to the proven pinned owner. The owner persists a pending request tied to that device identity. Approval consumes the ticket and writes a new signed roster in the same commit. Declining or revoking a ticket makes it unavailable. Pending requests receive no project data.
+4. A member sends a fresh random AUTH challenge directly to the proven owner. The owner replies over that Noise session with the matching challenge and current signed roster. The recipient validates the response against the outstanding challenge, accepts only the current or a higher revision, and uses a monotonic deadline measured from when it sent the challenge. An owner may push a higher roster to already authorized connections without extending their deadlines.
+5. Both sides must send and receive READY for currently authorized device identities before exchanging private data. A higher roster disconnects removed peers. Active members can sync with other authorized members until their local authorization runs out.
 
-A roster expires ten minutes after issue. The owner refreshes it with a higher revision when its remaining lifetime reaches five minutes. Leases trade temporary offline authority for bounded revocation lag. Two peers unaware of a removal can continue using the earlier lease until it expires. System clock drift can affect this window.
+A challenge response must arrive within 20 seconds. A member may use it for up to ten minutes from the time it sent the challenge and starts asking for renewal at five minutes remaining. An app restart or project reopen requires a fresh challenge to the owner. Peers unaware of a removal can use their earlier authorization until its local deadline. Wall-clock offsets do not affect invites or this deadline.
 
 ## Frames and limits
 
@@ -17,7 +18,7 @@ Each frame is an unsigned big-endian 32-bit length covering one type byte and it
 
 | Group | Messages | Meaning |
 | --- | --- | --- |
-| Auth | HELLO, PROOF, INVITE, ROSTER, READY | Version and identity proof, admission and authorization |
+| Auth | HELLO, PROOF, INVITE, ADMISSION, AUTH, ROSTER, READY | Identity proof, admission request and decision, membership authorization |
 | Sync | DIRTY, VECTOR, UPDATE, ACK | Revision advertised, state vector requested, chunked Yjs difference, acknowledgement by matching transfer ID |
 | Presence | PRESENCE | Device-bound display name, color and current page |
 | Attachments | WANT, CHUNK, ERROR | Request at a specific offset, return one authenticated stream chunk or report it missing |

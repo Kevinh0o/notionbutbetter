@@ -1,6 +1,6 @@
 # Development status
 
-The Windows beta on `main` integrates the security branch with upstream v1.8.0. Protocol 3 separates richer document schemas from older peers.
+The Windows beta integrates the security branch with upstream v1.8.0. Protocol 4 adds owner-approved admission and monotonic authorization.
 
 | Area | Status |
 | --- | --- |

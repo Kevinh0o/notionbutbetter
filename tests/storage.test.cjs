@@ -88,7 +88,7 @@ test('protected export includes verified blobs, rejects wrong projects and passw
   const blob = bytes(2 * CHUNK + 12)
   fs.writeFileSync(file, blob)
   await vault.addAttachment(project.id, PAGE, file)
-  vault.current(project.id).authority.issue(20)
+  vault.current(project.id).authority.issue()
   const dest = path.join(dir, 'backup.nbb')
   await vault.export(project.id, password, dest)
   await assert.rejects(vault.readBackup(dest, 'wrong passphrase'))

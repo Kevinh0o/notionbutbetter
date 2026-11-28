@@ -1,6 +1,6 @@
 # Synchronization matrix
 
-| Data | Baseline | Protocol 3 |
+| Data | Baseline | Protocol 4 |
 | --- | --- | --- |
 | Folders, pages, boards and types | Yjs | Synchronized |
 | Titles, icons and project name | Yjs fields | Synchronized. Concurrent scalar changes resolve to one CRDT value |

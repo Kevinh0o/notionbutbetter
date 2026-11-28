@@ -89,7 +89,7 @@ class Vault {
     if (this.session?.id === id) throw new Error('Close the project before changing its invitation')
     const store = this.store(id)
     const data = store.load()
-    if (!data.auth?.roster?.body[4]?.includes(this.device.id)) store.save({ ...data, ticket })
+    if (owner !== this.device.id) store.save({ ...data, ticket })
     existing.hidden = false
     this.saveCatalog()
     return this.summary(existing)

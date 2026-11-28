@@ -8,11 +8,9 @@ export default function Team ({ ws, close }) {
   const t = useT()
   const ui = useUI()
   useWsEvent(ws, ['status', 'members'])
-  const [minutes, setMinutes] = useState(60)
   const [code, setCode] = useState('')
-  const [issued, setIssued] = useState(null)
   const [busy, setBusy] = useState(false)
-  const { team, state, version, online, lastSaved, lastConfirmed, pending, transfers, error } = ws.status
+  const { team, state, version, online, lastSaved, lastConfirmed, pending, transfers, error, admission } = ws.status
   const project = ws.project.id
   const run = async action => {
     if (busy) return
@@ -25,7 +23,11 @@ export default function Team ({ ws, close }) {
     <header className="team-head"><h2>{t('secure.team')}</h2><button className="tool" title={t('common.close')} aria-label={t('common.close')} onClick={close}><X /></button></header>
     {warning && <p role="alert" className="sync-warning">{warning}</p>}
     <h3>{t('secure.members')}</h3>
-    {!team.members.length && <p className="dim">{t('secure.waitingAdmission')}</p>}
+    {!team.members.includes(ws.profile.id) && <p role="status">{t(admission ? 'secure.admission.' + admission : 'secure.waitingAdmission')}</p>}
+    <div className="srow">
+      <span>{t('secure.deviceId')}</span>
+      <button className="btn small" onClick={() => run(async () => { await window.nbb.copy(ws.profile.id); ui.toast(t('secure.deviceIdCopied')) })}><Copy />{t('secure.copyDeviceId')}</button>
+    </div>
     {team.members.map(id => {
       const device = online.find(person => person.id === id)
       const self = id === ws.profile.id
@@ -42,25 +44,35 @@ export default function Team ({ ws, close }) {
       <p className="dim small">{t('secure.inviteHelp')}</p>
       <form className="row" onSubmit={event => {
         event.preventDefault()
-        run(async () => {
-          const result = await window.nbb.invite(project, minutes)
-          setCode(result)
-          setIssued(Date.now())
-        })
+        run(async () => setCode(await window.nbb.invite(project)))
       }}>
-        <input className="field" type="number" required min="1" max="10080" value={minutes} onChange={e => setMinutes(Number(e.target.value))} aria-label={t('secure.minutes')} />
         <button className="btn primary" disabled={busy}><Link2 />{t('secure.issue')}</button>
       </form>
       {code && <div className="row" style={{ margin: '8px 0' }}>
         <input className="field" aria-label={t('secure.invites')} readOnly value={code} />
         <button className="btn" onClick={() => run(async () => { await window.nbb.copy(code); ui.toast(t('invite.copied')) })}><Copy />{t('invite.copy')}</button>
       </div>}
-      {team.invites.map(invite => <div className="srow" key={invite.id}>
-        <span title={invite.id}>{invite.id.slice(0, 12)} · {time(invite.expires)}</span>
+      {team.invites.filter(invite => !invite.deviceId).map(invite => <div className="srow" key={invite.id}>
+        <span title={invite.id}>{invite.id.slice(0, 12)}</span>
         <button className="btn small danger" disabled={busy} onClick={() => run(async () => {
           await window.nbb.revoke(project, invite.id)
-          if (issued !== null) { setCode(''); setIssued(null) }
+          setCode('')
         })}>{t('secure.revoke')}</button>
+      </div>)}
+      <h3>{t('secure.requests')}</h3>
+      <p className="dim small">{t('secure.requestHelp')}</p>
+      {team.invites.filter(invite => invite.deviceId).map(invite => <div key={invite.id}>
+        <code style={{ overflowWrap: 'anywhere' }}>{invite.deviceId}</code>
+        <div className="row">
+          <button className="btn small primary" disabled={busy} onClick={() => run(async () => {
+            await window.nbb.decideAdmission(project, invite.id, invite.deviceId, true)
+            setCode('')
+          })}>{t('secure.approve')}</button>
+          <button className="btn small danger" disabled={busy} onClick={() => run(async () => {
+            await window.nbb.decideAdmission(project, invite.id, invite.deviceId, false)
+            setCode('')
+          })}>{t('secure.reject')}</button>
+        </div>
       </div>)}
       {!!team.audit.length && <details>
         <summary>{t('secure.audit')}</summary>
@@ -74,7 +86,6 @@ export default function Team ({ ws, close }) {
       <dt>{t('secure.lastConfirmed')}</dt><dd>{time(lastConfirmed)}</dd>
       <dt>{t('secure.pending')}</dt><dd>{pending + (ws.pending.length || 0)}</dd>
       <dt>{t('secure.lastSaved')}</dt><dd>{time(lastSaved?.at)}</dd>
-      <dt>{t('secure.lease')}</dt><dd>{time(team.expires)}</dd>
     </dl>
     {!!transfers.length && <><h3>{t('secure.transfers')}</h3>{transfers.map(transfer => <div className="srow" key={transfer.hash}><code>{transfer.hash.slice(0, 12)}</code><progress aria-label={t('secure.transfers')} value={transfer.offset} max={transfer.size} /></div>)}</>}
     </details>

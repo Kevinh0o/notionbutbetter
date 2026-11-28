@@ -7,30 +7,43 @@ const { Authority, parseInvite, LEASE_MS } = require('../desktop/authority')
 const { Framed, frame, TYPE, FRAME_MAX, VERSION } = require('../desktop/wire')
 const { root, makeSession, pair, seed, edit, waitFor } = require('./helpers.cjs')
 
-test('signed invites expire, are single-device-use, revocable, and persist before admission', t => {
-  let now = 1_000_000
+test('signed invitations stay valid until the owner approves, declines or revokes them', () => {
   const owner = identity()
   const project = bytes().toString('hex')
   let state
-  const authority = new Authority(owner, project, owner.id, null, next => { state = next }, () => now)
+  const authority = new Authority(owner, project, owner.id, null, next => { state = next })
   const first = identity()
   const second = identity()
-  const code = authority.issue(1)
-  const invite = parseInvite(code, now)
-  const tampered = { ...invite, body: [invite.body[0], invite.body[1], bytes().toString('hex'), invite.body[3]] }
-  assert.throws(() => authority.admit(first.id, tampered), /Invalid invitation/)
-  authority.admit(first.id, invite)
+  const invite = parseInvite(authority.issue())
+  const tampered = { ...invite, body: [invite.body[0], invite.body[1], bytes().toString('hex')] }
+  assert.throws(() => authority.request(first.id, tampered), /Invalid invitation/)
+  const request = authority.request(first.id, invite)
+  assert.equal(request.status, 'pending')
+  assert.equal(state.invites[request.id].deviceId, first.id)
+  assert.equal(authority.allowed(first.id), false)
+  assert.deepEqual(authority.request(first.id, invite), request)
+  assert.equal(authority.request(second.id, invite).status, 'unavailable')
+  assert.throws(() => authority.decide(request.id, second.id, true), /Pending request required/)
+  const outsider = new Authority(second, project, owner.id, null, () => {})
+  assert.throws(() => outsider.decide(request.id, second.id, true), /Pending request required/)
+  authority.decide(request.id, first.id, true)
   assert.equal(state.roster.body[4].includes(first.id), true)
-  authority.admit(first.id, invite)
-  assert.throws(() => authority.admit(second.id, invite), /unavailable/)
-  const revoked = parseInvite(authority.issue(1), now)
+  authority.remove(first.id)
+  assert.equal(authority.request(first.id, invite).status, 'unavailable')
+  const declined = parseInvite(authority.issue())
+  const pending = authority.request(second.id, declined)
+  authority.decide(pending.id, second.id, false)
+  assert.equal(authority.allowed(second.id), false)
+  assert.equal(authority.request(second.id, declined).status, 'unavailable')
+  const revoked = parseInvite(authority.issue())
   authority.revokeInvite(authority.summary().invites[0].id)
-  assert.throws(() => authority.admit(second.id, revoked), /unavailable/)
-  now += 60_000
-  assert.throws(() => parseInvite(code, now), /expired/)
-  assert.throws(() => authority.admit(first.id, invite), /expired/)
-  assert.deepEqual(authority.summary().audit.map(event => event.action), ['invite', 'admit', 'invite', 'revoke-invite'])
+  assert.equal(authority.request(second.id, revoked).status, 'unavailable')
 })
+
+function approve (authority, deviceId) {
+  const request = authority.request(deviceId, parseInvite(authority.issue()))
+  authority.decide(request.id, deviceId, true)
+}
 
 test('lease expiry and stale roster replay cannot restore a removed device after a newer version', () => {
   let now = 1_000_000
@@ -38,17 +51,70 @@ test('lease expiry and stale roster replay cannot restore a removed device after
   const editor = identity()
   const project = bytes().toString('hex')
   const authority = new Authority(owner, project, owner.id, null, () => {}, () => now)
-  authority.admit(editor.id, parseInvite(authority.issue(30), now))
+  approve(authority, editor.id)
   const previous = authority.roster
   const remote = new Authority(editor, project, owner.id, null, () => {}, () => now)
   remote.adopt(previous)
+  assert.equal(remote.allowed(editor.id), false)
+  remote.adopt(previous, now)
+  assert.equal(remote.allowed(editor.id), true)
+  now += LEASE_MS
+  assert.equal(remote.allowed(editor.id), false)
+  remote.adopt(previous, now)
   assert.equal(remote.allowed(editor.id), true)
   authority.remove(editor.id)
   remote.adopt(authority.roster)
-  assert.equal(remote.adopt(previous), false)
+  assert.equal(remote.adopt(previous, now), false)
   assert.equal(remote.allowed(editor.id), false)
   now += LEASE_MS
   assert.equal(remote.allowed(owner.id), false)
+})
+
+test('a cached roster or mismatched challenge cannot authorize a connection', async t => {
+  const owner = identity(), editor = identity()
+  const id = bytes().toString('hex')
+  const authority = new Authority(owner, id, owner.id, null, () => {})
+  approve(authority, editor.id)
+  const active = makeSession(root(t), id, editor, owner.id)
+  t.after(() => active.close())
+  const [real, fake] = pair()
+  let challenge
+  const wire = new Framed(fake, (type, body) => {
+    if (type === TYPE.HELLO) {
+      const hello = JSON.parse(body)
+      const remote = [VERSION, id, owner.id, bytes().toString('hex')]
+      wire.send(TYPE.HELLO, remote)
+      wire.send(TYPE.PROOF, sign(owner, 'session', [real.handshakeHash.toString('hex'), remote, hello]))
+    } else if (type === TYPE.AUTH) {
+      challenge = JSON.parse(body)
+      wire.send(TYPE.ROSTER, [null, authority.roster])
+      wire.send(TYPE.ROSTER, [bytes().toString('hex'), authority.roster])
+    }
+  }, error => assert.fail(error))
+  active.attach(real)
+  await waitFor(() => challenge, 'authorization challenge')
+  assert.equal(active.authority.allowed(editor.id), false)
+  wire.send(TYPE.ROSTER, [challenge, authority.roster])
+  await waitFor(() => active.authority.allowed(editor.id), 'matching owner authorization')
+  const acceptedUntil = active.authority.validUntil
+  wire.send(TYPE.ROSTER, [challenge, authority.roster])
+  assert.equal(active.authority.validUntil, acceptedUntil)
+})
+
+test('legacy membership is preserved and historical invitations are replaced', () => {
+  const owner = identity(), editor = identity()
+  const project = bytes().toString('hex')
+  const inviteBody = [project, owner.id, bytes().toString('hex'), Date.now() + LEASE_MS]
+  const code = 'nbb2-' + Buffer.from(JSON.stringify({ body: inviteBody, sig: sign(owner, 'invite', inviteBody) })).toString('base64url')
+  const body = [project, owner.id, 42, Date.now() + LEASE_MS, [owner.id, editor.id].sort()]
+  const data = { roster: { body, sig: sign(owner, 'roster', body) }, invites: {}, audit: [] }
+  const migrated = new Authority(owner, project, owner.id, data, () => {})
+  const remote = new Authority(editor, project, owner.id, data, () => {}, () => 42)
+  assert.equal(migrated.roster.body[2], 43)
+  assert.equal(remote.allowed(editor.id), false)
+  remote.adopt(migrated.roster, 42)
+  assert.equal(remote.allowed(editor.id), true)
+  assert.throws(() => parseInvite(code), /new invitation/)
 })
 
 test('unknown and forged peers receive neither state vectors, documents, presence, nor blobs', async t => {
@@ -61,7 +127,7 @@ test('unknown and forged peers receive neither state vectors, documents, presenc
   for (const spoof of [false, true]) {
     const intruder = identity()
     const authorized = identity()
-    active.authority.admit(authorized.id, parseInvite(active.authority.issue(5)))
+    approve(active.authority, authorized.id)
     const [real, fake] = pair()
     const seen = []
     const wire = new Framed(fake, (type, body) => {
@@ -110,7 +176,7 @@ test('an application proof from a different Noise session is rejected', async t 
   const id = bytes().toString('hex')
   const active = makeSession(folder, id, owner, owner.id)
   t.after(() => active.close())
-  active.authority.admit(editor.id, parseInvite(active.authority.issue(5)))
+  approve(active.authority, editor.id)
   const staleBinding = bytes(64).toString('hex')
   const [real, fake] = pair()
   const seen = []

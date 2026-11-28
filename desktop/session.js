@@ -1,6 +1,7 @@
 const { EventEmitter } = require('node:events')
+const { performance } = require('node:perf_hooks')
 const Y = require('yjs')
-const { Authority, LEASE_MS } = require('./authority')
+const { Authority } = require('./authority')
 const { bytes, hex } = require('./crypto')
 const { Peer, TYPE, VERSION, json } = require('./wire')
 const { MAX_UPDATE, MAX_BLOB, unpackBytes } = require('./storage')
@@ -144,7 +145,8 @@ class Session extends EventEmitter {
     if (data) Y.applyUpdate(this.doc, unpackBytes(data.update))
     validateDocument(this.doc)
     this.snapshot = Buffer.from(Y.encodeStateAsUpdate(this.doc))
-    this.ticket = data ? data.ticket : ticket
+    const savedTicket = data ? data.ticket : ticket
+    this.ticket = savedTicket?.body?.length === 3 ? savedTicket : null
     this.blobs = new Blobs(require('node:path').join(store.dir, 'blobs'), store.key)
     this.authority = new Authority(device, id, owner, data?.auth, auth => this.persist(this.snapshot, this.revision, auth))
     this.persist()
@@ -157,10 +159,10 @@ class Session extends EventEmitter {
     this.timer = setInterval(() => {
       try {
         if (!this.swarm) this.swarm = this.transport(this, this.swarmOptions)
-        if (this.authority.refresh()) this.refreshPeers()
         for (const peer of this.peers) {
+          peer.requestAuthorization()
           if (peer.ready && !this.authorized(peer)) peer.wire.close()
-          else if ((peer.offerPending || peer.request || peer.blob) && Date.now() - peer.activity > LIMIT) peer.wire.fail(new Error('Synchronization timeout'))
+          else if ((peer.offerPending || peer.request || peer.blob) && performance.now() - peer.activity > LIMIT) peer.wire.fail(new Error('Synchronization timeout'))
         }
         this.changed()
       } catch (e) { this.error('maintenance', e) }
@@ -199,29 +201,47 @@ class Session extends EventEmitter {
     } catch (e) { this.error('connection', e); socket.destroy() }
   }
   proved (peer) {
-    if (this.ticket && peer.id === this.owner && !this.authority.allowed(this.device.id)) peer.send(TYPE.INVITE, this.ticket)
+    if (this.ticket && peer.id === this.owner) peer.send(TYPE.INVITE, this.ticket)
+    peer.requestAuthorization()
     peer.announce()
   }
-  roster (peer, roster) {
-    if (peer.id !== this.owner && (!Array.isArray(roster?.body?.[4]) ||
-        !roster.body[4].includes(peer.id) || !roster.body[4].includes(this.device.id))) throw new Error('Unauthorized roster relay')
-    if (this.authority.adopt(roster)) {
+  roster (peer, roster, requestedAt) {
+    if (peer.id !== this.owner) throw new Error('Owner authorization required')
+    if (this.authority.adopt(roster, requestedAt)) {
       if (this.ticket && this.authority.allowed(this.device.id)) {
         this.ticket = null
         this.persist()
       }
       this.refreshPeers()
     }
-    peer.announce()
   }
-  admit (peer, ticket) {
-    this.authority.admit(peer.id, ticket)
+  requestAdmission (peer, ticket) {
+    const admission = this.authority.request(peer.id, ticket)
+    peer.pendingInvite = admission.id
+    peer.send(TYPE.ADMISSION, admission.status)
+    this.changed()
+  }
+  decideAdmission (invite, device, approved) {
+    this.authority.decide(invite, device, approved)
+    this.notifyAdmission(invite, approved ? 'approved' : 'rejected')
     this.refreshPeers()
+  }
+  revokeInvite (invite) {
+    this.authority.revokeInvite(invite)
+    this.notifyAdmission(invite, 'unavailable')
+    this.changed()
+  }
+  notifyAdmission (invite, decision) {
+    for (const peer of this.peers) {
+      if (peer.pendingInvite !== invite) continue
+      peer.pendingInvite = null
+      peer.send(TYPE.ADMISSION, decision)
+    }
   }
   refreshPeers () {
     for (const peer of this.peers) {
+      peer.announce()
       if (peer.ready && !this.authorized(peer)) peer.wire.close()
-      else peer.announce()
     }
     this.changed()
   }
@@ -269,12 +289,12 @@ class Session extends EventEmitter {
   sendDirty (peer) {
     if (peer.offerPending || peer.offered === this.revision) return
     peer.offerPending = true
-    peer.activity = Date.now()
+    peer.activity = performance.now()
     peer.offered = this.revision
     peer.send(TYPE.DIRTY, this.revision)
   }
   message (peer, type, body) {
-    peer.activity = Date.now()
+    peer.activity = performance.now()
     if (type === TYPE.DIRTY) {
       const revision = json(body, 32)
       if (!Number.isSafeInteger(revision) || revision < 0 || peer.request || revision <= (peer.received ?? -1)) throw new Error('Unexpected synchronization notification')
@@ -357,7 +377,7 @@ class Session extends EventEmitter {
         if (!item) continue
         peer.blob = { hash: item.hash, size: item.size, offset: this.blobs.progress(item.hash) }
         downloading.add(item.hash)
-        peer.activity = Date.now()
+        peer.activity = performance.now()
         peer.send(TYPE.WANT, [item.hash, peer.blob.offset])
       }
     } catch (e) { this.error('attachment', e) }
@@ -375,7 +395,7 @@ class Session extends EventEmitter {
   status () {
     const peers = this.readyPeers()
     return {
-      version: VERSION, online: [...this.online.values()].filter(person => this.authority.allowed(person.id)),
+      version: VERSION, admission: this.admission || null, online: [...this.online.values()].filter(person => this.authority.allowed(person.id)),
       connections: peers.length, discovered: !!this.discovered, lastSaved: this.lastSaved || null, saveError: this.saveError || null,
       error: this.lastError || null, lastConfirmed: this.lastConfirmed || null, pending: Math.max(0, this.revision - Math.max(0, this.confirmed)),
       state: !peers.length ? 'offline' : peers.some(peer => peer.offerPending || peer.request) ? 'syncing' :
