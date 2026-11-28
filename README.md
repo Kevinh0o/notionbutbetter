@@ -1,6 +1,6 @@
 # NotionButBetter
 
-**Aplicativo desktop P2P para Windows x64.** [Baixe o instalador ou o executável portátil no GitHub](https://github.com/Cecato/NotionButBetter/releases/tag/v2.0.0-beta.2). Os dois incluem as dependências necessárias para executar o aplicativo.
+**Alternativa P2P, de código aberto e totalmente gratuita ao Notion e a ferramentas semelhantes.** O NotionButBetter é um aplicativo desktop para Windows x64. [Baixe o instalador ou o executável portátil no GitHub](https://github.com/Cecato/NotionButBetter/releases/tag/v2.0.0-beta.2). Os dois incluem as dependências necessárias para executar o aplicativo.
 
 Depois de instalar, abra um projeto e use **Equipe e sincronização** para gerar um convite por dispositivo. O dono aprova ou recusa as solicitações de entrada nessa tela. Todos devem usar a mesma versão do protocolo. As [instruções de instalação](INSTALLATION.md) incluem os passos de convite.
 
