@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEFAULT_ICONS, SEED_ICONS, customEmojiIcon } from '../lib/node-icons'
-import NodeIcon from './NodeIcon'
+import NodeIcon, { EXTRA_NODE_ICONS } from './NodeIcon'
 import { t } from '../lib/i18n'
 
 export const EMOJIS = '📁 📂 📄 📝 📜 📚 📌 🎮 🕹️ 👾 🎯 🏆 ⚔️ 🛡️ 🏹 🧙 🐉 👹 💀 🚀 🌍 🗺️ 🏰 🌲 🎨 🖌️ 🖼️ 🎬 🎞️ 🎭 🔊 🎵 🎧 🎹 💻 ⚙️ 🧩 🔧 🛠️ 🐛 🔬 🧪 💡 ⭐ 🔥 ❤️ ✅ ❌ ⚠️ 📅 ⏱️ 💰 📈 📊 🧠 💬 🔒 🔗 📦 🧱 🧮 🎲'.split(' ')
@@ -42,18 +42,19 @@ export function Menu ({ x, y, items, extra, onClose }) {
 
 const PICKER_ICONS = [
   ...Object.entries(DEFAULT_ICONS).map(([type, icon]) => ['node.def' + type[0].toUpperCase() + type.slice(1), icon]),
-  ...Object.entries(SEED_ICONS).map(([key, [, name]]) => ['seed.' + key, 'lucide:' + name])
+  ...Object.entries(SEED_ICONS).map(([key, [, name]]) => ['seed.' + key, 'lucide:' + name]),
+  ...EXTRA_NODE_ICONS.map(name => ['icon.' + name, 'lucide:' + name])
 ]
 
 export function IconPickerContent ({ onPick }) {
   const [custom, setCustom] = useState('')
   return (
     <div>
-      <input className="field" autoFocus placeholder={t('emoji.paste')} style={{ margin: 4, width: 'calc(100% - 8px)' }} value={custom}
-        onChange={e => setCustom(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && custom.trim()) onPick(customEmojiIcon(custom.trim().slice(0, 4))) }} />
-      <div className="emojis">{PICKER_ICONS.map(([label, icon]) => <button type="button" key={icon} title={t(label)} aria-label={t(label)} onClick={() => onPick(icon)}><NodeIcon node={{ icon }} size={20} /></button>)}</div>
+      <div className="emojis">{PICKER_ICONS.map(([label, icon], index) => <button type="button" key={icon} autoFocus={index === 0} title={t(label)} aria-label={t(label)} onClick={() => onPick(icon)}><NodeIcon node={{ icon }} size={20} /></button>)}</div>
       <details className="iconPickerExtras">
         <summary>{t('emoji.more')}</summary>
+        <input className="field" aria-label={t('emoji.paste')} placeholder={t('emoji.paste')} style={{ margin: 4, width: 'calc(100% - 8px)' }} value={custom}
+          onChange={e => setCustom(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && custom.trim()) onPick(customEmojiIcon(custom.trim().slice(0, 4))) }} />
         <div className="emojis">{EMOJIS.map(e => <button type="button" key={e} onClick={() => onPick(customEmojiIcon(e))}>{e}</button>)}</div>
       </details>
     </div>

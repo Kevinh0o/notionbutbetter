@@ -150,7 +150,16 @@ test('existing default icons resolve to Lucide and intentional emojis remain sel
     write: false, format: 'cjs', platform: 'node' })
   const bundle = { exports: {} }
   new Function('module', 'exports', result.outputFiles[0].text)(bundle, bundle.exports)
-  const { customEmojiIcon, displayNodeIcon } = bundle.exports
+  const { DEFAULT_ICONS, SEED_ICONS, customEmojiIcon, displayNodeIcon } = bundle.exports
+  for (const [type, icon] of Object.entries(DEFAULT_ICONS)) {
+    assert.equal(displayNodeIcon({ type }), icon)
+  }
+  const english = require('../src/locales/en.json')
+  for (const [key, [emoji, glyph, type]] of Object.entries(SEED_ICONS)) {
+    const title = english['seed.' + key]
+    assert.equal(displayNodeIcon({ type, icon: emoji, title }), 'lucide:' + glyph)
+    assert.equal(displayNodeIcon({ type, icon: customEmojiIcon(emoji), title }), 'emoji:' + emoji)
+  }
   assert.equal(displayNodeIcon({ type: 'page', icon: '\u{1F4C4}' }), 'lucide:file-text')
   assert.equal(displayNodeIcon({ type: 'board', icon: '\u2705' }), 'lucide:kanban')
   assert.equal(displayNodeIcon({ type: 'database' }), 'lucide:database')

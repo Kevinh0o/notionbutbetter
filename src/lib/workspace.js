@@ -1,6 +1,6 @@
 import * as Y from 'yjs'
 import { t } from './i18n'
-import { DEFAULT_ICONS, SEED_ICONS } from './node-icons'
+import { DEFAULT_ICONS, SEED_ICONS, displayNodeIcon } from './node-icons'
 import { effectiveParents } from './placement'
 
 const LOCAL = 'local-origin'
@@ -161,7 +161,10 @@ class Workspace {
   nodeData (id) {
     const m = this.nodes.get(id); if (!m) return null
     this.parents ||= effectiveParents(this.nodes)
-    return { id, type: m.get('type'), parent: this.parents.get(id), title: m.get('title') || '', icon: m.get('icon') || DEFAULT_ICONS[m.get('type')] || DEFAULT_ICONS.page, order: m.get('placement')?.[1] ?? m.get('order') ?? 0, trashed: !!m.get('trashed'),
+    const type = m.get('type')
+    const title = m.get('title') || ''
+    const icon = displayNodeIcon({ type, title, icon: m.get('icon') })
+    return { id, type, parent: this.parents.get(id), title, icon, order: m.get('placement')?.[1] ?? m.get('order') ?? 0, trashed: !!m.get('trashed'),
       cover: m.get('cover') || '', description: m.get('description') || '', favorite: !!m.get('favorite'), wide: !!m.get('wide'), locked: !!m.get('locked'),
       template: !!m.get('template'), quick: m.get('quick') || [], created: m.get('created') || 0, updated: m.get('updated') || 0 }
   }

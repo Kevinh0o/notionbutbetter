@@ -74,7 +74,7 @@ export function pageToMarkdown (ws, id) {
       case 'bullet': lines.push('- ' + x); break
       case 'todo': lines.push('- [' + (b.checked ? 'x' : ' ') + '] ' + x); break
       case 'quote': lines.push('> ' + x); break
-      case 'callout': lines.push('> 💡 ' + x); break
+      case 'callout': lines.push('> [!TIP]', x.split('\n').map(line => '> ' + line).join('\n')); break
       case 'code': lines.push('```', x, '```'); break
       case 'divider': lines.push('---'); break
       case 'equation': lines.push('$$', x, '$$'); break
@@ -88,11 +88,13 @@ export function pageToMarkdown (ws, id) {
   return lines.join('\n')
 }
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+// Lucide Lightbulb, embedded so standalone HTML exports inherit the viewer's text color.
+const CALLOUT_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>'
 export function pageToHtml (ws, id) {
   const n = ws.nodeData(id); const out = [`<h1>${esc(n.title)}</h1>`]
   for (const b of ws.pageBlocks(id)) {
     const x = esc(b.text)
-    out.push({ h1: `<h2>${x}</h2>`, h2: `<h3>${x}</h3>`, h3: `<h4>${x}</h4>`, bullet: `<ul><li>${x}</li></ul>`, todo: `<p>${b.checked ? '☑' : '☐'} ${x}</p>`, quote: `<blockquote>${x}</blockquote>`, callout: `<blockquote>💡 ${x}</blockquote>`, code: `<pre>${x}</pre>`, divider: '<hr>', equation: `<pre>${x}</pre>` }[b.type] || `<p>${x}</p>`)
+    out.push({ h1: `<h2>${x}</h2>`, h2: `<h3>${x}</h3>`, h3: `<h4>${x}</h4>`, bullet: `<ul><li>${x}</li></ul>`, todo: `<p>${b.checked ? '☑' : '☐'} ${x}</p>`, quote: `<blockquote>${x}</blockquote>`, callout: `<blockquote>${CALLOUT_ICON} ${x}</blockquote>`, code: `<pre>${x}</pre>`, divider: '<hr>', equation: `<pre>${x}</pre>` }[b.type] || `<p>${x}</p>`)
   }
   return `<!doctype html><meta charset="utf-8"><title>${esc(n.title)}</title>${out.join('\n')}`
 }
@@ -113,7 +115,11 @@ export function markdownToBlocks (md) {
     if ((m = /^(#{1,3}) (.*)$/.exec(l))) blocks.push({ type: 'h' + m[1].length, text: m[2] })
     else if ((m = /^\s*[-*] \[( |x|X)\] (.*)$/.exec(l))) blocks.push({ type: 'todo', text: m[2], checked: m[1] !== ' ' })
     else if ((m = /^\s*[-*+] (.*)$/.exec(l))) blocks.push({ type: 'bullet', text: m[1] })
-    else if ((m = /^> 💡 ?(.*)$/.exec(l))) blocks.push({ type: 'callout', text: m[1] })
+    else if (/^> ?\[!TIP\]\s*$/i.test(l)) {
+      const body = []
+      while (lines[i + 1]?.startsWith('>')) body.push(lines[++i].replace(/^> ?/, ''))
+      blocks.push({ type: 'callout', text: body.join('\n') })
+    } else if ((m = /^> 💡 ?(.*)$/.exec(l))) blocks.push({ type: 'callout', text: m[1] })
     else if ((m = /^> ?(.*)$/.exec(l))) blocks.push({ type: 'quote', text: m[1] })
     else if (/^(-{3,}|\*{3,})\s*$/.test(l)) blocks.push({ type: 'divider', text: '' })
     else if (/^\[TOC\]\s*$/i.test(l)) blocks.push({ type: 'toc', text: '' })
