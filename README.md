@@ -1,25 +1,65 @@
 # NotionButBetter
 
-**Aplicativo desktop P2P para Windows x64.** [Baixe o instalador ou o executável portátil no GitHub](https://github.com/Cecato/NotionButBetter/releases/tag/v2.0.0-beta.2). Os dois incluem as dependências necessárias para executar o aplicativo.
+A local-first, peer-to-peer collaborative workspace for Windows. Write in blocks, organize pages and track tasks with your team, with no server and no account.
 
-Depois de instalar, abra um projeto e use **Equipe e sincronização** para gerar um convite por dispositivo. Todos devem usar a mesma versão do protocolo. As [instruções de instalação](INSTALLATION.md) incluem os passos de convite.
+![NotionButBetter editor showing a project handbook page](docs/visual/editor-light-after.png)
 
-NotionButBetter is a local-first collaborative desktop workspace built with Electron, React, Yjs and Hyperswarm. It includes nested pages and folders, a plain-text block editor, templates, task boards, live presence, attachments, local customization, databases, rich block types, page history, comments and Markdown, HTML, JSON or Notion ZIP exchange.
+## Download
 
-The secure Windows beta uses persistent device identities, expiring invitations, encrypted project files and password-protected backups. A team can work offline and resume collaboration when authorized peers reconnect.
+Get the latest build from the [Releases page](https://github.com/Kevinh0o/notionbutbetter/releases/latest). Both packages are Windows x64 and bundle everything they need.
+
+| Package | Use it when |
+| --- | --- |
+| `NotionButBetter-Setup-<version>.exe` | You want a regular installer and a Start menu entry |
+| `NotionButBetter-Portable-<version>.exe` | You want to run it directly without installing |
+
+The builds are unsigned, so Windows SmartScreen may show a warning. See [INSTALLATION.md](INSTALLATION.md) for profiles, checksums and teammate invitations.
+
+## Features
+
+- Nested pages and folders, with a block editor, templates and rich block types
+- Task boards, databases, comments and page history
+- Live presence and attachments shared between teammates
+- Import and export through Markdown, HTML, JSON or a Notion ZIP
+- Offline work that resumes syncing when authorized peers reconnect
+- Local customization and a translated interface
+
+## How collaboration works
+
+NotionButBetter is built with Electron, React, Yjs and Hyperswarm. Devices connect directly to each other, so there is no central server to run or trust.
+
+- Each device has a persistent identity.
+- The project owner issues expiring, single-device invitations.
+- Project files are encrypted on disk, and backups are password protected.
+- All devices in a project must use the same protocol version.
+
+To invite a teammate, open a project, choose **Team & sync**, create an invitation and send the code over a private channel. The teammate pastes it at **Join a friend's project**.
+
+## Documentation
 
 - [Install on Windows and invite a teammate](INSTALLATION.md)
 - [Migrate, back up and recover projects](BACKUP_AND_RECOVERY.md)
-- [Review what syncs](SYNC_MATRIX.md)
+- [What syncs](SYNC_MATRIX.md)
 - [Architecture](ARCHITECTURE.md) and [protocol](P2P_PROTOCOL.md)
 - [Security](SECURITY.md) and [baseline audit](SECURITY_AUDIT.md)
 - [Development status](DEVELOPMENT_STATUS.md) and [test report](TEST_REPORT.md)
 
 ## Develop
 
-Use Node.js 24. Run `npm ci`, then `npm start` to build the UI and launch Electron. Use `npm test` to run the automated suite. On Windows, `npm run dist` builds the installer, portable binary and unpacked application. `npm run checksums` generates the artifact manifest. `npm run test:packaged` tests the unpacked and portable targets.
+Requires Node.js 24.
 
-The Windows beta is unsigned and has no production qualification. See the development status for tested scenarios and limits.
+```sh
+npm ci
+npm start       # builds the UI and launches Electron
+npm test        # runs the automated suite
+npm run dist    # builds the installer, portable binary and unpacked app (Windows)
+```
+
+`npm run checksums` generates the artifact manifest, and `npm run test:packaged` tests the unpacked and portable builds. Use a different `--profile` for each test device. See [CLAUDE.md](CLAUDE.md) for contributor conventions.
+
+## Status
+
+This is a beta. It is unsigned and has no production qualification. See the development status for the tested scenarios and known limits.
 
 ## License
 
